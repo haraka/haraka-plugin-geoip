@@ -1,24 +1,24 @@
 {
   "name": "haraka-plugin-geoip",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "description": "provide geographic information about mail senders.",
-  "main": "index.js",
-  "engines": {
-    "node": ">=20"
-  },
+  "main": "./index.js",
   "scripts": {
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "format": "npm run prettier:fix && npm run lint:fix",
-    "lint": "npx eslint index.js test/*.js",
-    "lint:fix": "npx eslint --fix index.js test/*.js",
+    "lint": "eslint index.js test/*.js",
+    "lint:fix": "eslint --fix index.js test/*.js",
     "prettier": "npx prettier . --check",
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
-    "test": "node --test test/*.js",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=package.json --test-coverage-exclude=test/*.js test/*.js",
-    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js",
-    "versions": "npx dependency-version-checker check",
-    "versions:fix": "npx dependency-version-checker update"
+    "test": "npm run test:types && node --test test/*.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" test/*.js",
+    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js",
+    "versions": "npx npm-dep-mgr check",
+    "versions:fix": "npx npm-dep-mgr update",
+    "test:types": "npm run types && tsc -p test/types",
+    "types": "tsc -p tsconfig.json",
+    "prepack": "npm run types"
   },
   "repository": {
     "type": "git",
@@ -38,15 +38,34 @@
   },
   "homepage": "https://github.com/haraka/haraka-plugin-geoip#readme",
   "devDependencies": {
-    "@haraka/eslint-config": "^3.0.0",
-    "haraka-test-fixtures": "^1.7.0"
+    "@haraka/eslint-config": "^3.0.1",
+    "@haraka/test-fixtures": "^2.0.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
-    "haraka-net-utils": "^1.9.0",
-    "maxmind": "^5.0.6"
+    "@haraka/net-utils": "^2.1.1",
+    "maxmind": "^5.1.1"
   },
   "files": [
     "CHANGELOG.md",
-    "config"
-  ]
+    "config",
+    "index.js",
+    "types"
+  ],
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

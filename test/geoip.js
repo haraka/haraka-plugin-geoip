@@ -1,10 +1,8 @@
-'use strict'
+import assert from 'node:assert'
+import path from 'node:path'
+import { beforeEach, describe, it } from 'node:test'
 
-const assert = require('node:assert')
-const path = require('node:path')
-const { beforeEach, describe, it } = require('node:test')
-
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
 const plugin_name = 'geoip'
 

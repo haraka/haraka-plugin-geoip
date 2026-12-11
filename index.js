@@ -1,8 +1,24 @@
-const fs = require('node:fs')
-const net = require('node:net')
-const path = require('node:path')
+import fs from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
 
-const net_utils = require('haraka-net-utils')
+import * as net_utils from '@haraka/net-utils'
+import maxmind from 'maxmind'
+
+/**
+ * @typedef {object} GeoResult aggregated geo data for an IP
+ * @property {boolean} emit
+ * @property {string} [continent]
+ * @property {string} [country]
+ * @property {string} [region]
+ * @property {string} [city]
+ * @property {[number, number]} [ll] latitude, longitude
+ * @property {{ lat: number, lon: number }} [geo]
+ * @property {string} [human]
+ * @property {number} [asn]
+ * @property {string} [asn_org]
+ * @property {string} [distance] in km
+ */
 
 const plugin_name = 'geoip'
 
@@ -10,20 +26,12 @@ function ucFirst(string) {
   return string.charAt(0).toUpperCase() + string.slice(1)
 }
 
-exports.register = async function () {
+export async function register() {
   this.load_geoip_ini()
 
   if (plugin_name === 'geoip-lite') return this.register_geolite()
 
-  try {
-    this.maxmind = require('maxmind')
-  } catch (e) {
-    this.logerror(e.message)
-    this.logerror(
-      `unable to load maxmind, try\n\n\t'npm install -g maxmind'\n\n`,
-    )
-  }
-
+  this.maxmind = maxmind
   await this.load_dbs()
 
   if (this.dbsLoaded) {
@@ -32,9 +40,9 @@ exports.register = async function () {
   }
 }
 
-exports.register_geolite = function () {
+export async function register_geolite() {
   try {
-    this.geoip = require('geoip-lite')
+    this.geoip = (await import('geoip-lite')).default
   } catch {
     this.logerror(
       `unable to load geoip-lite, try\n\n\t'npm install -g geoip-lite'\n\n`,
@@ -42,39 +50,29 @@ exports.register_geolite = function () {
     return
   }
 
-  if (!this.geoip) {
-    // geoip-lite dropped node 0.8 support, it may not have loaded
-    this.logerror('unable to load geoip-lite')
-    return
-  }
-
-  if (this.geoip) {
-    this.loginfo('provider geoip-lite')
-    this.register_hook('connect', 'lookup_geoip_lite')
-    this.register_hook('data_post', 'add_headers')
-  }
+  this.loginfo('provider geoip-lite')
+  this.register_hook('connect', 'lookup_geoip_lite')
+  this.register_hook('data_post', 'add_headers')
 }
 
-exports.load_geoip_ini = function () {
-  const plugin = this
-
-  plugin.cfg = plugin.config.get(
+export function load_geoip_ini() {
+  this.cfg = this.config.get(
     'geoip.ini',
     {
       booleans: ['-main.calc_distance', '+show.city', '+show.region'],
     },
-    function () {
-      plugin.load_geoip_ini()
+    () => {
+      this.load_geoip_ini()
     },
   )
 
   // legacy settings
-  const m = plugin.cfg.main
-  if (m.show_city) plugin.cfg.show.city = m.show_city
-  if (m.show_region) plugin.cfg.show.region = m.show_region
+  const m = this.cfg.main
+  if (m.show_city) this.cfg.show.city = m.show_city
+  if (m.show_region) this.cfg.show.region = m.show_region
 }
 
-exports.load_dbs = async function () {
+export async function load_dbs() {
   if (!this.maxmind) return
 
   this.dbsLoaded = 0
@@ -91,8 +89,8 @@ exports.load_dbs = async function () {
       // watchForUpdates causes tests to hang
       watchForUpdates: false,
       cache: {
-        max: 1000, // max items in cache
-        maxAge: 1000 * 60 * 60, // lifetime in milliseconds
+        max: 1000,
+        maxAge: 1000 * 60 * 60,
       },
     })
     this.logdebug(`loaded maxmind db ${dbPath}`)
@@ -102,7 +100,11 @@ exports.load_dbs = async function () {
   this.logdebug(`loaded maxmind with ${this.dbsLoaded} DBs`)
 }
 
-exports.get_locales = function (loc) {
+/**
+ * @param {any} loc a maxmind lookup result
+ * @returns {[string[], GeoResult]} the locales to show, and the aggregated result
+ */
+export function get_locales(loc) {
   const show = []
   const agg_res = { emit: true }
 
@@ -134,12 +136,20 @@ exports.get_locales = function (loc) {
   return [show, agg_res]
 }
 
-exports.lookup = function (next, connection) {
+/**
+ * @param {(code?: number, msg?: string) => void} next
+ * @param {any} connection
+ */
+export function lookup(next, connection) {
   if (plugin_name === 'geoip') return this.lookup_maxmind(next, connection)
   return this.lookup_geoip_lite(next, connection)
 }
 
-exports.lookup_geoip_lite = async function (next, connection) {
+/**
+ * @param {(code?: number, msg?: string) => void} next
+ * @param {any} connection
+ */
+export async function lookup_geoip_lite(next, connection) {
   // geoip results look like this:
   // range: [ 3479299040, 3479299071 ],
   //    country: 'US',
@@ -175,7 +185,11 @@ exports.lookup_geoip_lite = async function (next, connection) {
   next()
 }
 
-exports.lookup_maxmind = async function (next, connection) {
+/**
+ * @param {(code?: number, msg?: string) => void} next
+ * @param {any} connection
+ */
+export async function lookup_maxmind(next, connection) {
   const loc = this.get_geoip_maxmind(connection.remote.ip)
   if (!loc) return next()
 
@@ -201,7 +215,12 @@ exports.lookup_maxmind = async function (next, connection) {
   next()
 }
 
-exports.get_geoip = function (ip) {
+/**
+ * @param {string} [ip]
+ * @returns {any} the lookup result with a `human` summary, or undefined for
+ *   a missing, invalid, private, or unknown IP
+ */
+export function get_geoip(ip) {
   switch (true) {
     case !ip:
     case !net.isIPv4(ip) && !net.isIPv6(ip):
@@ -214,7 +233,6 @@ exports.get_geoip = function (ip) {
   if (plugin_name === 'geoip-lite') res = this.get_geoip_lite(ip)
   if (!res) return
 
-  // console.log(res);
   const show = []
 
   if (plugin_name === 'geoip-lite') {
@@ -225,7 +243,6 @@ exports.get_geoip = function (ip) {
   }
 
   if (plugin_name === 'geoip') {
-    // maxmind
     if (res.continent && res.continent.code) show.push(res.continent.code)
     if (res.country && res.country.iso_code) show.push(res.country.iso_code)
     if (res.subdivisions && res.subdivisions[0])
@@ -237,7 +254,11 @@ exports.get_geoip = function (ip) {
   return res
 }
 
-exports.get_geoip_lite = function (ip) {
+/**
+ * @param {string} ip
+ * @returns {any}
+ */
+export function get_geoip_lite(ip) {
   if (!this.geoip) return
   if (!net.isIPv4(ip)) return
 
@@ -249,7 +270,11 @@ exports.get_geoip_lite = function (ip) {
   return result
 }
 
-exports.get_geoip_maxmind = function (ip) {
+/**
+ * @param {string} ip
+ * @returns {any} the city (or country) record, with `asn` and `asn_org` merged in
+ */
+export function get_geoip_maxmind(ip) {
   if (!this.maxmind) return
   if (!this.dbsLoaded) return
 
@@ -284,7 +309,11 @@ exports.get_geoip_maxmind = function (ip) {
   return loc
 }
 
-exports.add_headers = function (next, connection) {
+/**
+ * @param {(code?: number, msg?: string) => void} next
+ * @param {any} connection
+ */
+export function add_headers(next, connection) {
   const txn = connection.transaction
   if (!txn) return next()
 
@@ -306,15 +335,18 @@ exports.add_headers = function (next, connection) {
   const oh = this.originating_headers(connection)
   if (oh) received.push(oh)
 
-  // Add any received results to a trace header
   if (received.length) {
     txn.add_header('X-Haraka-GeoIP-Received', received.join(' '))
   }
   next()
 }
 
-exports.get_local_geo = function (ip, connection) {
-  if (this.local_geoip) return // cached
+/**
+ * @param {string | undefined} ip
+ * @param {any} connection
+ */
+export function get_local_geo(ip, connection) {
+  if (this.local_geoip) return
 
   if (!this.local_ip) this.local_ip = ip
   if (!this.local_ip) this.local_ip = this.cfg.main.public_ip
@@ -335,7 +367,12 @@ exports.get_local_geo = function (ip, connection) {
   }
 }
 
-exports.calculate_distance = async function (connection, rll) {
+/**
+ * @param {any} connection
+ * @param {[number, number]} rll the remote latitude and longitude
+ * @returns {Promise<string | undefined>} the distance in km
+ */
+export async function calculate_distance(connection, rll) {
   let l_ip = this.local_ip
   if (!l_ip) {
     try {
@@ -365,9 +402,15 @@ exports.calculate_distance = async function (connection, rll) {
   return gcd
 }
 
-exports.haversine = function (lat1, lon1, lat2, lon2) {
-  // calculate the great circle distance using the haversine formula
-  // found here: http://www.movable-type.co.uk/scripts/latlong.html
+/**
+ * @param {number} lat1
+ * @param {number} lon1
+ * @param {number} lat2
+ * @param {number} lon2
+ * @returns {string} the great circle distance in whole km
+ */
+export function haversine(lat1, lon1, lat2, lon2) {
+  // http://www.movable-type.co.uk/scripts/latlong.html
   const EARTH_RADIUS = 6371 // km
   function toRadians(v) {
     return (v * Math.PI) / 180
@@ -387,17 +430,20 @@ exports.haversine = function (lat1, lon1, lat2, lon2) {
   return (EARTH_RADIUS * c).toFixed(0)
 }
 
-exports.received_headers = function (connection) {
+/**
+ * @param {any} connection
+ * @returns {string[]} `ip:country` for each public IP in Received headers
+ */
+export function received_headers(connection) {
   const received = connection.transaction.header.get_all('received')
   if (!received.length) return []
 
   const results = []
   const ipany_re = net_utils.get_ipany_re('[\\[\\(](?:IPv6:)?', '[\\]\\)]')
 
-  // Try and parse each received header
   for (const header of received) {
     for (const match of [...header.matchAll(ipany_re)]) {
-      if (net_utils.is_private_ip(match[1])) continue // exclude private IP
+      if (net_utils.is_private_ip(match[1])) continue
 
       const gi = this.get_geoip(match[1])
       const country = get_country(gi)
@@ -426,10 +472,13 @@ function get_country_lite(gi) {
   return ''
 }
 
-exports.originating_headers = function (connection) {
+/**
+ * @param {any} connection
+ * @returns {string | undefined} `ip:country` from an originating IP header
+ */
+export function originating_headers(connection) {
   const txn = connection.transaction
 
-  // Try and parse any originating IP headers
   const orig =
     txn.header.get('x-originating-ip') ||
     txn.header.get('x-ip') ||
