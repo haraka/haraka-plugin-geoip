@@ -4,6 +4,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.1] - 2026-12-11
+
+- fix: register hooks before loading DBs
+- fix: a corrupt DB no longer crashes Haraka
+- fix: store ASN data for IPs without geo data
+- fix: strip incoming X-Haraka-ASN* headers
+- fix: space separate GeoIP-Received entries
+- fix(lite): honor [show] city and region
+- fix(lite): read country from geoip-lite results
+- fix(lite): no crash on an unknown Received IP
+- chore: drop cache maxAge, ignored by maxmind 5
+- doc(README): the setting is calc_distance
+- chore: add .DS_Store to .gitignore
+
 ### [2.0.0] - 2026-12-11
 
 - change: convert to ESM, require Node 24+
@@ -122,3 +136,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.1.1]: https://github.com/haraka/haraka-plugin-geoip/releases/tag/v1.1.1
 [1.1.2]: https://github.com/haraka/haraka-plugin-geoip/releases/tag/v1.1.2
 [2.0.0]: https://github.com/haraka/haraka-plugin-geoip/releases/tag/v2.0.0
+[2.0.1]: https://github.com/haraka/haraka-plugin-geoip/releases/tag/v2.0.1

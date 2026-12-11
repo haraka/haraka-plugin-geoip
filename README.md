@@ -53,11 +53,11 @@ This module also adds entries like this to your logs:
     [geoip] US, WA, Seattle
     [geoip] US, WA, Seattle, 1319km
 
-Calculating the distance requires the public IP of this mail server. See config.distance.
+Calculating the distance requires the public IP of this mail server. See calc_distance.
 
 # CONFIG
 
-- distance
+- calc_distance
 
 Performs geodesic distance calculations. Calculates the distance "as the
 crow flies" from the remote mail server.

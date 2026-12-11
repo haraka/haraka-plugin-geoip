@@ -1,4 +1,6 @@
 import assert from 'node:assert'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, it } from 'node:test'
 
@@ -32,6 +34,28 @@ describe('register', () => {
       assert.ok(plugin.geoip)
     })
   }
+
+  it('registers hooks before register() settles', async () => {
+    const p = makePlugin('geoip', { register: false })
+    const registering = p.register()
+    assert.ok(p.hooks.connect?.length)
+    assert.ok(p.hooks.data_post?.length)
+    await registering
+  })
+})
+
+describe('load_dbs', () => {
+  it('skips a corrupt DB', async () => {
+    const dbdir = fs.mkdtempSync(path.join(os.tmpdir(), 'geoip-'))
+    fs.writeFileSync(path.join(dbdir, 'GeoLite2-City.mmdb'), 'garbage')
+    plugin.cfg.main.dbdir = dbdir
+    try {
+      await plugin.load_dbs()
+      assert.equal(plugin.dbsLoaded, 0)
+    } finally {
+      fs.rmSync(dbdir, { recursive: true })
+    }
+  })
 })
 
 describe('database lookups', () => {
@@ -151,6 +175,29 @@ describe('received_headers', () => {
   })
 })
 
+describe('lookup_maxmind', () => {
+  it('stores ASN data for an IP without geo data', async () => {
+    plugin.get_geoip_maxmind = () => ({ asn: 15169, asn_org: 'Google LLC' })
+    await new Promise((resolve) => plugin.lookup_maxmind(resolve, connection))
+    const r = connection.results.get('geoip')
+    assert.equal(r.asn, 15169)
+    assert.equal(r.asn_org, 'Google LLC')
+  })
+})
+
+describe('lookup_geoip_lite', () => {
+  it('shows region and city per [show]', async () => {
+    plugin.geoip = {
+      lookup: () => ({ country: 'US', region: 'WA', city: 'Seattle' }),
+    }
+    connection.remote.ip = '192.48.85.146'
+    await new Promise((resolve) =>
+      plugin.lookup_geoip_lite(resolve, connection),
+    )
+    assert.equal(connection.results.get('geoip').human, 'US, WA, Seattle')
+  })
+})
+
 describe('add_headers', () => {
   it('calls next() when there is no transaction (C1)', (t, done) => {
     connection.transaction = null
@@ -158,6 +205,30 @@ describe('add_headers', () => {
       assert.equal(rc, undefined)
       done()
     }, connection)
+  })
+
+  it('strips forged X-Haraka-ASN headers', (t, done) => {
+    const txn = connection.transaction
+    txn.add_header('X-Haraka-ASN', '15169')
+    txn.add_header('X-Haraka-ASN-Org', 'Google LLC')
+    plugin.add_headers(() => {
+      assert.equal(txn.header.get('X-Haraka-ASN'), '')
+      assert.equal(txn.header.get('X-Haraka-ASN-Org'), '')
+      done()
+    }, connection)
+  })
+
+  it('space separates X-Haraka-GeoIP-Received entries', async () => {
+    plugin.cfg.main.dbdir = path.resolve('test', 'fixtures')
+    await plugin.load_dbs()
+    const txn = connection.transaction
+    txn.header.add_end('Received', 'from [199.176.179.3]')
+    txn.header.add_end('Received', 'from [192.48.85.146]')
+    await new Promise((resolve) => plugin.add_headers(resolve, connection))
+    assert.equal(
+      txn.header.get('X-Haraka-GeoIP-Received').trim(),
+      '199.176.179.3:US 192.48.85.146:US',
+    )
   })
 })
 
