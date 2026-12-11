@@ -32,15 +32,15 @@ export async function register() {
   if (plugin_name === 'geoip-lite') return this.register_geolite()
 
   this.maxmind = maxmind
+  // Haraka doesn't await register(): hooks registered after an await miss its priority sort and run last
+  this.register_hook('connect', 'lookup_maxmind')
+  this.register_hook('data_post', 'add_headers')
   await this.load_dbs()
-
-  if (this.dbsLoaded) {
-    this.register_hook('connect', 'lookup_maxmind')
-    this.register_hook('data_post', 'add_headers')
-  }
 }
 
 export async function register_geolite() {
+  this.register_hook('connect', 'lookup_geoip_lite')
+  this.register_hook('data_post', 'add_headers')
   try {
     this.geoip = (await import('geoip-lite')).default
   } catch {
@@ -51,8 +51,6 @@ export async function register_geolite() {
   }
 
   this.loginfo('provider geoip-lite')
-  this.register_hook('connect', 'lookup_geoip_lite')
-  this.register_hook('data_post', 'add_headers')
 }
 
 export function load_geoip_ini() {
@@ -85,14 +83,16 @@ export async function load_dbs() {
       continue
     }
 
-    this[`${db}Lookup`] = await this.maxmind.open(dbPath, {
-      // watchForUpdates causes tests to hang
-      watchForUpdates: false,
-      cache: {
-        max: 1000,
-        maxAge: 1000 * 60 * 60,
-      },
-    })
+    try {
+      this[`${db}Lookup`] = await this.maxmind.open(dbPath, {
+        // watchForUpdates causes tests to hang
+        watchForUpdates: false,
+        cache: { max: 1000 },
+      })
+    } catch (err) {
+      this.logerror(`unable to load ${dbPath}: ${err.message}`)
+      continue
+    }
     this.logdebug(`loaded maxmind db ${dbPath}`)
     this.dbsLoaded++
   }
@@ -169,8 +169,8 @@ export async function lookup_geoip_lite(next, connection) {
 
   const show = []
   if (r.country && r.country !== '--') show.push(r.country)
-  if (r.region && this.cfg.main.show_region) show.push(r.region)
-  if (r.city && this.cfg.main.show_city) show.push(r.city)
+  if (r.region && this.cfg.show.region) show.push(r.region)
+  if (r.city && this.cfg.show.city) show.push(r.city)
 
   if (show.length === 0) return next()
 
@@ -196,7 +196,10 @@ export async function lookup_maxmind(next, connection) {
   const [show, agg_res] = this.get_locales(loc)
   if (loc.asn != null) agg_res.asn = loc.asn
   if (loc.asn_org) agg_res.asn_org = loc.asn_org
-  if (show.length === 0) return next()
+  if (show.length === 0) {
+    if (agg_res.asn != null) connection.results.add(this, agg_res)
+    return next()
+  }
 
   agg_res.human = show.join(', ')
 
@@ -237,7 +240,8 @@ export function get_geoip(ip) {
 
   if (plugin_name === 'geoip-lite') {
     if (res.continentCode) show.push(res.continentCode)
-    if (res.countryCode || res.code) show.push(res.countryCode || res.code)
+    const country = get_country_lite(res)
+    if (country) show.push(country)
     if (res.region) show.push(res.region)
     if (res.city) show.push(res.city)
   }
@@ -319,6 +323,8 @@ export function add_headers(next, connection) {
 
   txn.remove_header('X-Haraka-GeoIP')
   txn.remove_header('X-Haraka-GeoIP-Received')
+  txn.remove_header('X-Haraka-ASN')
+  txn.remove_header('X-Haraka-ASN-Org')
 
   const r = connection.results.get(plugin_name)
   if (r) {
@@ -330,7 +336,7 @@ export function add_headers(next, connection) {
   const received = []
 
   const rh = this.received_headers(connection)
-  if (rh && rh.length) received.push(rh)
+  if (rh && rh.length) received.push(...rh)
 
   const oh = this.originating_headers(connection)
   if (oh) received.push(oh)
@@ -459,14 +465,15 @@ export function received_headers(connection) {
 }
 
 function get_country(gi) {
-  if (plugin_name === 'geoip-lite') return get_country_lite(gi)
   if (!gi) return ''
+  if (plugin_name === 'geoip-lite') return get_country_lite(gi)
   if (!gi.country) return ''
   if (!gi.country.iso_code) return ''
   return gi.country.iso_code
 }
 
 function get_country_lite(gi) {
+  if (gi.country) return gi.country
   if (gi.countryCode) return gi.countryCode
   if (gi.code) return gi.code
   return ''
