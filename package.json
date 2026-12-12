@@ -1,6 +1,6 @@
 {
   "name": "haraka-plugin-geoip",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "provide geographic information about mail senders.",
   "main": "./index.js",
   "scripts": {
