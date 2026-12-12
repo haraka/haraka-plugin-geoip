@@ -191,9 +191,7 @@ describe('lookup_geoip_lite', () => {
       lookup: () => ({ country: 'US', region: 'WA', city: 'Seattle' }),
     }
     connection.remote.ip = '192.48.85.146'
-    await new Promise((resolve) =>
-      plugin.lookup_geoip_lite(resolve, connection),
-    )
+    await new Promise((resolve) => plugin.lookup_geoip_lite(resolve, connection))
     assert.equal(connection.results.get('geoip').human, 'US, WA, Seattle')
   })
 })
