@@ -2,10 +2,7 @@ import * as geoip from 'haraka-plugin-geoip'
 
 const km: string = geoip.haversine(47.673, -122.3419, 38, -97)
 const [show, result]: [string[], geoip.GeoResult] = geoip.get_locales({})
-const distance: Promise<string | undefined> = geoip.calculate_distance(
-  {},
-  [38, -97],
-)
+const distance: Promise<string | undefined> = geoip.calculate_distance({}, [38, -97])
 const received: string[] = geoip.received_headers({})
 const originating: string | undefined = geoip.originating_headers({})
 

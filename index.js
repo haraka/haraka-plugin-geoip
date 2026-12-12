@@ -44,9 +44,7 @@ export async function register_geolite() {
   try {
     this.geoip = (await import('geoip-lite')).default
   } catch {
-    this.logerror(
-      `unable to load geoip-lite, try\n\n\t'npm install -g geoip-lite'\n\n`,
-    )
+    this.logerror(`unable to load geoip-lite, try\n\n\t'npm install -g geoip-lite'\n\n`)
     return
   }
 
@@ -249,8 +247,7 @@ export function get_geoip(ip) {
   if (plugin_name === 'geoip') {
     if (res.continent && res.continent.code) show.push(res.continent.code)
     if (res.country && res.country.iso_code) show.push(res.country.iso_code)
-    if (res.subdivisions && res.subdivisions[0])
-      show.push(res.subdivisions[0].iso_code)
+    if (res.subdivisions && res.subdivisions[0]) show.push(res.subdivisions[0].iso_code)
     if (res.city && res.city.names) show.push(res.city.names.en)
   }
 
@@ -329,7 +326,7 @@ export function add_headers(next, connection) {
   const r = connection.results.get(plugin_name)
   if (r) {
     if (r.country) txn.add_header('X-Haraka-GeoIP', r.human)
-    if (r.asn) txn.add_header('X-Haraka-ASN', r.asn)
+    if (r.asn) txn.add_header('X-Haraka-ASN', String(r.asn))
     if (r.asn_org) txn.add_header('X-Haraka-ASN-Org', r.asn_org)
   }
 
@@ -357,10 +354,7 @@ export function get_local_geo(ip, connection) {
   if (!this.local_ip) this.local_ip = ip
   if (!this.local_ip) this.local_ip = this.cfg.main.public_ip
   if (!this.local_ip) {
-    connection.logerror(
-      this,
-      "can't calculate distance, set public_ip in smtp.ini",
-    )
+    connection.logerror(this, "can't calculate distance, set public_ip in smtp.ini")
     return
   }
 
@@ -391,18 +385,13 @@ export async function calculate_distance(connection, rll) {
   this.get_local_geo(l_ip, connection)
   if (!this.local_ip || !this.local_geoip) return
 
-  const gl = this.local_geoip.location
-    ? this.local_geoip.location
-    : this.local_geoip
+  const gl = this.local_geoip.location ? this.local_geoip.location : this.local_geoip
   const gcd = this.haversine(gl.latitude, gl.longitude, rll[0], rll[1])
   if (gcd && isNaN(gcd)) return
 
   connection.results.add(this, { distance: gcd })
 
-  if (
-    this.cfg.main.too_far &&
-    parseFloat(this.cfg.main.too_far) < parseFloat(gcd)
-  ) {
+  if (this.cfg.main.too_far && parseFloat(this.cfg.main.too_far) < parseFloat(gcd)) {
     connection.results.add(this, { too_far: true })
   }
   return gcd
@@ -428,10 +417,7 @@ export function haversine(lat1, lon1, lat2, lon2) {
 
   const a =
     Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
-    Math.sin(deltaLon / 2) *
-      Math.sin(deltaLon / 2) *
-      Math.cos(lat1) *
-      Math.cos(lat2)
+    Math.sin(deltaLon / 2) * Math.sin(deltaLon / 2) * Math.cos(lat1) * Math.cos(lat2)
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   return (EARTH_RADIUS * c).toFixed(0)
 }
