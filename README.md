@@ -46,6 +46,9 @@ If the GeoIP ASN database is available, the following may also be available:
     asn:      15169,
     asn_org:  Google LLC
 
+and are added as the X-Haraka-ASN and X-Haraka-ASN-Org headers, unless the
+asn plugin found the ASN, in which case it adds them.
+
 This module also adds entries like this to your logs:
 
     [geoip] US

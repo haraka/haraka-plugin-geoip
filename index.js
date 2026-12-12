@@ -326,8 +326,11 @@ export function add_headers(next, connection) {
   const r = connection.results.get(plugin_name)
   if (r) {
     if (r.country) txn.add_header('X-Haraka-GeoIP', r.human)
-    if (r.asn) txn.add_header('X-Haraka-ASN', String(r.asn))
-    if (r.asn_org) txn.add_header('X-Haraka-ASN-Org', r.asn_org)
+    // the asn plugin adds these headers when it found the ASN
+    if (!connection.results.get('asn')?.asn) {
+      if (r.asn) txn.add_header('X-Haraka-ASN', String(r.asn))
+      if (r.asn_org) txn.add_header('X-Haraka-ASN-Org', r.asn_org)
+    }
   }
 
   const received = []
