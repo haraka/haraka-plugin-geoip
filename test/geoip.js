@@ -216,6 +216,27 @@ describe('add_headers', () => {
     }, connection)
   })
 
+  it('adds X-Haraka-ASN headers when the asn plugin found no ASN', (t, done) => {
+    const txn = connection.transaction
+    connection.results.add(plugin, { asn: 15169, asn_org: 'Google LLC' })
+    plugin.add_headers(() => {
+      assert.equal(txn.header.get('X-Haraka-ASN').trim(), '15169')
+      assert.equal(txn.header.get('X-Haraka-ASN-Org').trim(), 'Google LLC')
+      done()
+    }, connection)
+  })
+
+  it('leaves X-Haraka-ASN headers to the asn plugin when it found the ASN', (t, done) => {
+    const txn = connection.transaction
+    connection.results.add(plugin, { asn: 15169, asn_org: 'Google LLC' })
+    connection.results.add({ name: 'asn' }, { asn: 15169 })
+    plugin.add_headers(() => {
+      assert.equal(txn.header.get('X-Haraka-ASN'), '')
+      assert.equal(txn.header.get('X-Haraka-ASN-Org'), '')
+      done()
+    }, connection)
+  })
+
   it('space separates X-Haraka-GeoIP-Received entries', async () => {
     plugin.cfg.main.dbdir = path.resolve('test', 'fixtures')
     await plugin.load_dbs()
